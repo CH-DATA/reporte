@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reportes de Guardia · SOAR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --navy:#0f2f52;
+    --navy-dark:#0a2038;
+    --blue:#1c5b96;
+    --blue-light:#eaf1f8;
+    --paper:#fafbfc;
+    --ink:#1a2430;
+    --ink-soft:#5b6b7c;
+    --line:#dde4ea;
+    --amber:#c47f17;
+    --ok:#2f7a4f;
+    --danger:#b23b3b;
+    --radius:6px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --paper:#0f1519; --ink:#e6ebef; --ink-soft:#93a1ad; --line:#26313b;
+      --blue-light:#132436; --navy:#123356; --navy-dark:#0a2038;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#0f1519; --ink:#e6ebef; --ink-soft:#93a1ad; --line:#26313b;
+    --blue-light:#132436; --navy:#123356; --navy-dark:#0a2038;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size:14px; line-height:1.5;
+  }
+  header.app{
+    background:linear-gradient(180deg,var(--navy),var(--navy-dark));
+    color:#fff; padding:18px 20px 14px;
+  }
+  header.app .eyebrow{font-size:12px; letter-spacing:.03em; opacity:.75; margin:0 0 2px;}
+  header.app h1{margin:0; font-size:19px; font-weight:650;}
+  header.app .sub{font-size:12.5px; opacity:.8; margin-top:2px;}
+  nav.tabs{
+    display:flex; gap:2px; background:var(--navy-dark); padding:0 14px;
+    overflow-x:auto;
+  }
+  nav.tabs button{
+    background:none; border:none; color:#cfe0f0; padding:11px 16px;
+    font-size:13.5px; cursor:pointer; border-bottom:3px solid transparent;
+    white-space:nowrap; font-weight:500;
+  }
+  nav.tabs button.active{color:#fff; border-bottom-color:#5aa7e8; background:rgba(255,255,255,.05);}
+  main{max-width:920px; margin:0 auto; padding:20px 16px 80px;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  .card{
+    background:var(--paper); border:1px solid var(--line); border-radius:var(--radius);
+    margin-bottom:16px; overflow:hidden;
+  }
+  .card > .card-head{
+    background:var(--blue-light); padding:9px 14px; font-weight:650; font-size:12.5px;
+    letter-spacing:.02em; color:var(--navy); border-bottom:1px solid var(--line);
+  }
+  :root[data-theme="dark"] .card > .card-head, @media (prefers-color-scheme:dark){.card>.card-head{color:#a9c9e6;}}
+  .card-body{padding:14px;}
+
+  .grid{display:grid; gap:10px;}
+  .grid.c2{grid-template-columns:1fr 1fr;}
+  .grid.c3{grid-template-columns:1fr 1fr 1fr;}
+  .grid.c4{grid-template-columns:repeat(4,1fr);}
+  @media (max-width:600px){ .grid.c2,.grid.c3,.grid.c4{grid-template-columns:1fr 1fr;} }
+
+  label{display:block; font-size:11.5px; color:var(--ink-soft); margin-bottom:3px; font-weight:600;}
+  input,select,textarea{
+    width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:4px;
+    background:var(--paper); color:var(--ink); font-size:13.5px; font-family:inherit;
+  }
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--blue); outline-offset:0; border-color:var(--blue);}
+  input[readonly]{background:var(--blue-light); color:var(--ink-soft);}
+  textarea{resize:vertical; min-height:44px;}
+  .field{margin-bottom:0;}
+
+  table.rot{width:100%; border-collapse:collapse; font-size:13px;}
+  table.rot th{background:var(--blue-light); color:var(--navy); font-size:11px; padding:6px 8px; text-align:left; border:1px solid var(--line);}
+  table.rot td{padding:4px; border:1px solid var(--line);}
+  table.rot td input{border:none; padding:5px;}
+  table.rot td.rotlabel{text-align:center; font-weight:650; color:var(--ink-soft); background:var(--blue-light); width:36px;}
+
+  .surgery{border:1px solid var(--line); border-radius:5px; padding:12px; margin-bottom:10px; position:relative; background:var(--blue-light);}
+  .surgery .rm{position:absolute; top:8px; right:8px; background:none; border:none; color:var(--danger); font-size:12px; cursor:pointer; font-weight:600;}
+  .add-btn{
+    background:none; border:1.5px dashed var(--line); color:var(--blue); border-radius:5px;
+    padding:8px; width:100%; cursor:pointer; font-size:13px; font-weight:600;
+  }
+  .add-btn:hover{border-color:var(--blue);}
+
+  .btn{
+    display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:5px;
+    border:1px solid var(--blue); background:var(--blue); color:#fff; font-size:13.5px;
+    font-weight:600; cursor:pointer;
+  }
+  .btn.secondary{background:var(--paper); color:var(--blue);}
+  .btn.ghost{background:none; border-color:var(--line); color:var(--ink-soft);}
+  .btn:disabled{opacity:.5; cursor:default;}
+  .actions{display:flex; gap:8px; justify-content:flex-end; padding:2px 0 40px;}
+
+  .toast{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    background:var(--navy); color:#fff; padding:10px 18px; border-radius:5px;
+    font-size:13px; z-index:50; box-shadow:0 4px 14px rgba(0,0,0,.25);
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(-4px);}
+
+  /* Buscar */
+  .searchbar{display:flex; gap:8px; margin-bottom:14px;}
+  .searchbar input{flex:1;}
+  .reportlist{display:flex; flex-direction:column; gap:8px;}
+  .reportrow{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    border:1px solid var(--line); border-radius:5px; padding:11px 13px; cursor:pointer;
+    background:var(--paper);
+  }
+  .reportrow:hover{border-color:var(--blue);}
+  .reportrow .id{font-weight:650; font-size:13.5px;}
+  .reportrow .meta{font-size:12px; color:var(--ink-soft); margin-top:2px;}
+  .reportrow .arrow{color:var(--ink-soft); font-size:16px;}
+  .empty{text-align:center; color:var(--ink-soft); padding:40px 10px; font-size:13.5px;}
+
+  .badge{
+    display:inline-block; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:99px;
+    background:var(--blue-light); color:var(--navy); letter-spacing:.02em;
+  }
+  .kv{font-size:12.5px; color:var(--ink-soft);}
+  .kv b{color:var(--ink); font-weight:650;}
+
+  .modal-bg{
+    position:fixed; inset:0; background:rgba(10,20,35,.55); display:none;
+    align-items:flex-start; justify-content:center; padding:24px 12px; z-index:60; overflow-y:auto;
+  }
+  .modal-bg.show{display:flex;}
+  .modal{
+    background:var(--paper); border-radius:8px; max-width:640px; width:100%;
+    border:1px solid var(--line); margin-bottom:24px;
+  }
+  .modal-head{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:14px 18px; border-bottom:1px solid var(--line); background:var(--blue-light);
+  }
+  .modal-head h3{margin:0; font-size:15px; color:var(--navy);}
+  .modal-head button{background:none; border:none; font-size:20px; cursor:pointer; color:var(--ink-soft); line-height:1;}
+  .modal-body{padding:16px 18px; max-height:70vh; overflow-y:auto;}
+  .modal-body h4{font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); margin:16px 0 6px;}
+  .modal-body h4:first-child{margin-top:0;}
+  .modal-body table{width:100%; border-collapse:collapse; font-size:13px; margin-bottom:4px;}
+  .modal-body table td{padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top;}
+  .modal-body table td:first-child{color:var(--ink-soft); width:42%;}
+  .modal-foot{padding:12px 18px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:8px;}
+
+  .note{font-size:12px; color:var(--ink-soft); margin-top:-4px; margin-bottom:10px;}
+</style>
+</head>
+<body>
+
+<header class="app">
+  <p class="eyebrow">HOSPITAL NACIONAL GUILLERMO ALMENARA IRIGOYEN — ESSALUD</p>
+  <h1>Reportes de Guardia · SOAR</h1>
+  <p class="sub">Servicio de Obstetricia de Alto Riesgo — registro y consulta de guardias</p>
+</header>
+
+<nav class="tabs">
+  <button data-view="nuevo" class="active">Nuevo reporte</button>
+  <button data-view="buscar">Buscar / Historial</button>
+</nav>
+
+<main>
+
+  <!-- ============ NUEVO REPORTE ============ -->
+  <section id="view-nuevo" class="view active">
+
+    <div class="card">
+      <div class="card-head">Identificación de guardia</div>
+      <div class="card-body grid c3">
+        <div class="field"><label>Fecha</label><input type="date" id="f-fecha"></div>
+        <div class="field"><label>Turno</label>
+          <select id="f-turno">
+            <option>MAÑANA</option><option>TARDE</option><option selected>NOCHE</option>
+          </select>
+        </div>
+        <div class="field"><label>Identificador</label><input id="f-id" readonly></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Coordinador y asistentes</div>
+      <div class="card-body grid c3">
+        <div class="field"><label>Coordinador</label><input id="f-coord" placeholder="Dr./Dra."></div>
+        <div class="field"><label>Asistente 1</label><input id="f-asis1" placeholder="Dr./Dra."></div>
+        <div class="field"><label>Asistente 2</label><input id="f-asis2" placeholder="Dr./Dra."></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Rotación de guardia</div>
+      <div class="card-body">
+        <table class="rot">
+          <tr><th></th><th>Emergencia</th><th>Piso</th><th>SOP</th></tr>
+          <tr>
+            <td class="rotlabel">1.ª</td>
+            <td><input id="r0-e"></td><td><input id="r0-p"></td><td><input id="r0-s"></td>
+          </tr>
+          <tr>
+            <td class="rotlabel">2.ª</td>
+            <td><input id="r1-e"></td><td><input id="r1-p"></td><td><input id="r1-s"></td>
+          </tr>
+          <tr>
+            <td class="rotlabel">3.ª</td>
+            <td><input id="r2-e"></td><td><input id="r2-p"></td><td><input id="r2-s"></td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Resumen asistencial</div>
+      <div class="card-body grid c4">
+        <div class="field"><label>Partos</label><input type="number" min="0" id="res-partos" value="0"></div>
+        <div class="field"><label>QX mayor</label><input type="number" min="0" id="res-qxmayor" value="0"></div>
+        <div class="field"><label>QX menor</label><input type="number" min="0" id="res-qxmenor" value="0"></div>
+        <div class="field"><label>UCI</label><input type="number" min="0" id="res-uci" value="0"></div>
+        <div class="field"><label>Observación</label><input type="number" min="0" id="res-obs" value="0"></div>
+        <div class="field"><label>En riesgo</label><input type="number" min="0" id="res-riesgo" value="0"></div>
+        <div class="field"><label>Pendientes</label><input type="number" min="0" id="res-pend" value="0"></div>
+        <div class="field"><label>Referencias</label><input type="number" min="0" id="res-ref" value="0"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Cirugías mayores</div>
+      <div class="card-body">
+        <div id="surgeries"></div>
+        <button class="add-btn" id="add-surgery" type="button">+ Agregar cirugía</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Situación clínica — detalle</div>
+      <div class="card-body">
+        <p class="note">El N.º se toma del resumen asistencial. Agrega el detalle solo si aplica.</p>
+        <div class="grid c2" style="margin-bottom:8px;">
+          <div class="field"><label>UCI — detalle</label><input id="sit-uci"></div>
+          <div class="field"><label>Observación — detalle</label><input id="sit-obs"></div>
+          <div class="field"><label>En riesgo — detalle</label><input id="sit-riesgo"></div>
+          <div class="field"><label>Cirugías pendientes — detalle</label><input id="sit-pend"></div>
+          <div class="field"><label>Referencias aceptadas — detalle</label><input id="sit-ref"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Camas disponibles</div>
+      <div class="card-body grid c4">
+        <div class="field"><label>ARO A</label><input type="number" min="0" id="cama-aroa" value="0"></div>
+        <div class="field"><label>ARO B</label><input type="number" min="0" id="cama-arob" value="0"></div>
+        <div class="field"><label>SCEP</label><input type="number" min="0" id="cama-scep" value="0"></div>
+        <div class="field"><label>Postoperadas</label><input type="number" min="0" id="cama-post" value="0"></div>
+        <div class="field"><label>Patología</label><input type="number" min="0" id="cama-pat" value="0"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Observaciones</div>
+      <div class="card-body">
+        <div class="field"><label>Ocurrencias / responsables</label>
+          <textarea id="f-ocurrencia" placeholder="Ninguna"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn secondary" id="btn-limpiar" type="button">Limpiar formulario</button>
+      <button class="btn" id="btn-guardar" type="button">Guardar reporte</button>
+    </div>
+  </section>
+
+  <!-- ============ BUSCAR / HISTORIAL ============ -->
+  <section id="view-buscar" class="view">
+    <div class="searchbar">
+      <input id="search-input" placeholder="Buscar por fecha (AAAA-MM-DD), turno o coordinador…">
+      <button class="btn secondary" id="btn-exportar" type="button">Exportar Excel</button>
+    </div>
+    <div id="reportlist" class="reportlist"></div>
+  </section>
+
+</main>
+
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modal-title">Reporte</h3>
+      <button id="modal-close" type="button">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="modal-delete" type="button">Eliminar</button>
+      <button class="btn secondary" id="modal-edit" type="button">Editar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  const STORAGE_KEY = 'soar_reportes_v1';
+  let allReports = []; // cached array of {id, data}
+
+  // ---------- Almacenamiento local (localStorage, vive en este HTML) ----------
+  const store = {
+    readAll(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      }catch(e){ return {}; }
+    },
+    writeAll(obj){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+    },
+    set(id, data){
+      const all = this.readAll();
+      all[id] = data;
+      this.writeAll(all);
+    },
+    delete(id){
+      const all = this.readAll();
+      delete all[id];
+      this.writeAll(all);
+    }
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function toast(msg){
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=>t.classList.remove('show'), 2400);
+  }
+
+  // ---------- Tabs ----------
+  $$('nav.tabs button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      $$('nav.tabs button').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      $$('.view').forEach(v=>v.classList.remove('active'));
+      $('#view-'+btn.dataset.view).classList.add('active');
+      if(btn.dataset.view === 'buscar') renderList();
+    });
+  });
+
+  // ---------- Identificador automático ----------
+  function refreshId(){
+    const fecha = $('#f-fecha').value;
+    const turno = $('#f-turno').value;
+    $('#f-id').value = fecha ? (fecha + '_' + turno) : '';
+  }
+  $('#f-fecha').addEventListener('input', refreshId);
+  $('#f-turno').addEventListener('change', refreshId);
+  (function initToday(){
+    const d = new Date();
+    const iso = d.toISOString().slice(0,10);
+    $('#f-fecha').value = iso;
+    refreshId();
+  })();
+
+  // ---------- Sync resumen -> situación clínica N° ----------
+  // (only detail inputs are user-facing for situación clínica; N° comes from resumen at save time)
+
+  // ---------- Cirugías dinámicas ----------
+  let surgeryCount = 0;
+  function addSurgery(prefill){
+    const idx = surgeryCount++;
+    const wrap = document.createElement('div');
+    wrap.className = 'surgery';
+    wrap.dataset.idx = idx;
+    wrap.innerHTML = `
+      <button class="rm" type="button" title="Quitar">Quitar</button>
+      <div class="grid c3" style="margin-bottom:8px;">
+        <div class="field"><label>Hora</label><input type="time" class="sx-hora"></div>
+        <div class="field"><label>Carácter</label>
+          <select class="sx-caracter"><option>Emergencia</option><option>Programada</option></select>
+        </div>
+        <div class="field"><label>Destino</label><input class="sx-destino" placeholder="Recuperación"></div>
+      </div>
+      <div class="grid c2" style="margin-bottom:8px;">
+        <div class="field"><label>Dx principal</label><input class="sx-dx1"></div>
+        <div class="field"><label>Dx secundario</label><input class="sx-dx2"></div>
+      </div>
+      <div class="grid c2" style="margin-bottom:8px;">
+        <div class="field"><label>Cirujano</label><input class="sx-cirujano"></div>
+        <div class="field"><label>Ayudante</label><input class="sx-ayudante"></div>
+      </div>
+      <div class="grid c2">
+        <div class="field"><label>Procedimiento</label><input class="sx-proc"></div>
+        <div class="field"><label>Complicación</label><input class="sx-compl" placeholder="No"></div>
+      </div>
+    `;
+    wrap.querySelector('.rm').addEventListener('click', ()=>wrap.remove());
+    $('#surgeries').appendChild(wrap);
+    if(prefill){
+      wrap.querySelector('.sx-hora').value = prefill.hora||'';
+      wrap.querySelector('.sx-caracter').value = prefill.caracter||'Emergencia';
+      wrap.querySelector('.sx-destino').value = prefill.destino||'';
+      wrap.querySelector('.sx-dx1').value = prefill.dx1||'';
+      wrap.querySelector('.sx-dx2').value = prefill.dx2||'';
+      wrap.querySelector('.sx-cirujano').value = prefill.cirujano||'';
+      wrap.querySelector('.sx-ayudante').value = prefill.ayudante||'';
+      wrap.querySelector('.sx-proc').value = prefill.procedimiento||'';
+      wrap.querySelector('.sx-compl').value = prefill.complicacion||'';
+    }
+  }
+  $('#add-surgery').addEventListener('click', ()=>addSurgery());
+
+  function collectSurgeries(){
+    return $$('#surgeries .surgery').map(w=>({
+      hora: w.querySelector('.sx-hora').value,
+      caracter: w.querySelector('.sx-caracter').value,
+      destino: w.querySelector('.sx-destino').value,
+      dx1: w.querySelector('.sx-dx1').value,
+      dx2: w.querySelector('.sx-dx2').value,
+      cirujano: w.querySelector('.sx-cirujano').value,
+      ayudante: w.querySelector('.sx-ayudante').value,
+      procedimiento: w.querySelector('.sx-proc').value,
+      complicacion: w.querySelector('.sx-compl').value
+    }));
+  }
+
+  function num(id){ const v = parseFloat($(id).value); return isNaN(v) ? 0 : v; }
+
+  function collectForm(){
+    const fecha = $('#f-fecha').value;
+    const turno = $('#f-turno').value;
+    if(!fecha){ return null; }
+    return {
+      fecha, turno,
+      id: fecha + '_' + turno,
+      coordinador: $('#f-coord').value,
+      asistente1: $('#f-asis1').value,
+      asistente2: $('#f-asis2').value,
+      rotacion: [
+        {emergencia:$('#r0-e').value, piso:$('#r0-p').value, sop:$('#r0-s').value},
+        {emergencia:$('#r1-e').value, piso:$('#r1-p').value, sop:$('#r1-s').value},
+        {emergencia:$('#r2-e').value, piso:$('#r2-p').value, sop:$('#r2-s').value}
+      ],
+      resumen: {
+        partos:num('#res-partos'), qxMayor:num('#res-qxmayor'), qxMenor:num('#res-qxmenor'),
+        uci:num('#res-uci'), observacion:num('#res-obs'), enRiesgo:num('#res-riesgo'),
+        pendientes:num('#res-pend'), referencias:num('#res-ref')
+      },
+      cirugias: collectSurgeries(),
+      situacion: {
+        uciDetalle:$('#sit-uci').value, observacionDetalle:$('#sit-obs').value,
+        enRiesgoDetalle:$('#sit-riesgo').value, pendientesDetalle:$('#sit-pend').value,
+        referenciasDetalle:$('#sit-ref').value
+      },
+      camas: {
+        aroA:num('#cama-aroa'), aroB:num('#cama-arob'), scep:num('#cama-scep'),
+        postoperadas:num('#cama-post'), patologia:num('#cama-pat')
+      },
+      ocurrencia: $('#f-ocurrencia').value,
+      actualizado: new Date().toISOString()
+    };
+  }
+
+  function fillForm(data){
+    $('#f-fecha').value = data.fecha||''; $('#f-turno').value = data.turno||'NOCHE'; refreshId();
+    $('#f-coord').value = data.coordinador||''; $('#f-asis1').value = data.asistente1||''; $('#f-asis2').value = data.asistente2||'';
+    const rot = data.rotacion||[{},{},{}];
+    ['0','1','2'].forEach((i)=>{
+      const r = rot[i]||{};
+      $('#r'+i+'-e').value = r.emergencia||''; $('#r'+i+'-p').value = r.piso||''; $('#r'+i+'-s').value = r.sop||'';
+    });
+    const res = data.resumen||{};
+    $('#res-partos').value=res.partos||0; $('#res-qxmayor').value=res.qxMayor||0; $('#res-qxmenor').value=res.qxMenor||0;
+    $('#res-uci').value=res.uci||0; $('#res-obs').value=res.observacion||0; $('#res-riesgo').value=res.enRiesgo||0;
+    $('#res-pend').value=res.pendientes||0; $('#res-ref').value=res.referencias||0;
+    $('#surgeries').innerHTML=''; surgeryCount=0;
+    (data.cirugias||[]).forEach(s=>addSurgery(s));
+    const sit = data.situacion||{};
+    $('#sit-uci').value=sit.uciDetalle||''; $('#sit-obs').value=sit.observacionDetalle||'';
+    $('#sit-riesgo').value=sit.enRiesgoDetalle||''; $('#sit-pend').value=sit.pendientesDetalle||'';
+    $('#sit-ref').value=sit.referenciasDetalle||'';
+    const c = data.camas||{};
+    $('#cama-aroa').value=c.aroA||0; $('#cama-arob').value=c.aroB||0; $('#cama-scep').value=c.scep||0;
+    $('#cama-post').value=c.postoperadas||0; $('#cama-pat').value=c.patologia||0;
+    $('#f-ocurrencia').value = data.ocurrencia||'';
+  }
+
+  function clearForm(){
+    fillForm({fecha:new Date().toISOString().slice(0,10), turno:'NOCHE'});
+  }
+  $('#btn-limpiar').addEventListener('click', clearForm);
+
+  // ---------- Guardar ----------
+  $('#btn-guardar').addEventListener('click', ()=>{
+    const data = collectForm();
+    if(!data){ toast('Falta la fecha'); return; }
+    try{
+      store.set(data.id, data);
+      toast('Reporte ' + data.id + ' guardado');
+      loadAll();
+      renderList();
+    }catch(e){
+      toast('No se pudo guardar en este navegador');
+    }
+  });
+
+  // ---------- Cargar / listar ----------
+  function loadAll(){
+    const all = store.readAll();
+    allReports = Object.keys(all)
+      .map(id=>({id, data:all[id]}))
+      .sort((a,b)=> (b.data.fecha||'').localeCompare(a.data.fecha||''));
+  }
+
+  function matches(r, q){
+    if(!q) return true;
+    q = q.toLowerCase();
+    const d = r.data;
+    return (r.id||'').toLowerCase().includes(q)
+      || (d.fecha||'').includes(q)
+      || (d.turno||'').toLowerCase().includes(q)
+      || (d.coordinador||'').toLowerCase().includes(q)
+      || (d.asistente1||'').toLowerCase().includes(q)
+      || (d.asistente2||'').toLowerCase().includes(q);
+  }
+
+  function renderList(){
+    const q = $('#search-input').value.trim();
+    const list = $('#reportlist');
+    const filtered = allReports.filter(r=>matches(r,q));
+    if(filtered.length === 0){
+      list.innerHTML = '<div class="empty">' + (allReports.length===0 ? 'Aún no hay reportes guardados.' : 'Sin resultados para esa búsqueda.') + '</div>';
+      return;
+    }
+    list.innerHTML = filtered.map(r=>{
+      const d = r.data;
+      const nCir = (d.cirugias||[]).length;
+      return `<div class="reportrow" data-id="${r.id}">
+        <div>
+          <span class="badge">${d.turno||''}</span>
+          <span class="id">&nbsp;${d.fecha||''}</span>
+          <div class="meta">Coord.: ${d.coordinador||'—'} · ${nCir} cirugía(s) mayor(es) · Partos: ${d.resumen?d.resumen.partos:0}</div>
+        </div>
+        <div class="arrow">›</div>
+      </div>`;
+    }).join('');
+    $$('.reportrow').forEach(row=>{
+      row.addEventListener('click', ()=>openModal(row.dataset.id));
+    });
+  }
+  $('#search-input').addEventListener('input', renderList);
+
+  // ---------- Modal detalle ----------
+  let modalCurrentId = null;
+  function openModal(id){
+    const r = allReports.find(x=>x.id===id);
+    if(!r) return;
+    modalCurrentId = id;
+    const d = r.data;
+    $('#modal-title').textContent = (d.fecha||'') + ' · ' + (d.turno||'');
+    const rot = d.rotacion||[];
+    const rotRows = rot.map((row,i)=>`<tr><td>${i+1}.ª rotación</td><td>Emerg.: ${row.emergencia||'—'} · Piso: ${row.piso||'—'} · SOP: ${row.sop||'—'}</td></tr>`).join('');
+    const res = d.resumen||{};
+    const cir = (d.cirugias||[]).map((s,i)=>`<tr><td>Cirugía ${i+1} (${s.hora||'—'})</td><td>${s.dx1||''} — ${s.procedimiento||''} · Cirujano: ${s.cirujano||'—'}</td></tr>`).join('') || '<tr><td colspan="2">Sin cirugías registradas</td></tr>';
+    const c = d.camas||{};
+    $('#modal-body').innerHTML = `
+      <h4>Equipo</h4>
+      <table>
+        <tr><td>Coordinador</td><td>${d.coordinador||'—'}</td></tr>
+        <tr><td>Asistente 1</td><td>${d.asistente1||'—'}</td></tr>
+        <tr><td>Asistente 2</td><td>${d.asistente2||'—'}</td></tr>
+      </table>
+      <h4>Rotación</h4>
+      <table>${rotRows}</table>
+      <h4>Resumen asistencial</h4>
+      <table>
+        <tr><td>Partos / QX mayor / QX menor</td><td>${res.partos||0} / ${res.qxMayor||0} / ${res.qxMenor||0}</td></tr>
+        <tr><td>UCI / Observación / En riesgo</td><td>${res.uci||0} / ${res.observacion||0} / ${res.enRiesgo||0}</td></tr>
+        <tr><td>Pendientes / Referencias</td><td>${res.pendientes||0} / ${res.referencias||0}</td></tr>
+      </table>
+      <h4>Cirugías mayores</h4>
+      <table>${cir}</table>
+      <h4>Camas disponibles</h4>
+      <table>
+        <tr><td>ARO A / ARO B / SCEP</td><td>${c.aroA||0} / ${c.aroB||0} / ${c.scep||0}</td></tr>
+        <tr><td>Postoperadas / Patología</td><td>${c.postoperadas||0} / ${c.patologia||0}</td></tr>
+      </table>
+      <h4>Observaciones</h4>
+      <table><tr><td>Ocurrencia</td><td>${d.ocurrencia||'Ninguna'}</td></tr></table>
+    `;
+    $('#modal-bg').classList.add('show');
+  }
+  $('#modal-close').addEventListener('click', ()=>$('#modal-bg').classList.remove('show'));
+  $('#modal-bg').addEventListener('click', (e)=>{ if(e.target.id==='modal-bg') $('#modal-bg').classList.remove('show'); });
+
+  $('#modal-edit').addEventListener('click', ()=>{
+    const r = allReports.find(x=>x.id===modalCurrentId);
+    if(!r) return;
+    fillForm(r.data);
+    $('#modal-bg').classList.remove('show');
+    $$('nav.tabs button').forEach(b=>b.classList.remove('active'));
+    $('nav.tabs button[data-view="nuevo"]').classList.add('active');
+    $$('.view').forEach(v=>v.classList.remove('active'));
+    $('#view-nuevo').classList.add('active');
+    toast('Editando ' + modalCurrentId + ' — al guardar se sobrescribe');
+  });
+
+  $('#modal-delete').addEventListener('click', ()=>{
+    if(!modalCurrentId) return;
+    if(!confirm('¿Eliminar el reporte ' + modalCurrentId + '? Esta acción no se puede deshacer.')) return;
+    try{
+      store.delete(modalCurrentId);
+      toast('Reporte eliminado');
+      $('#modal-bg').classList.remove('show');
+      loadAll(); renderList();
+    }catch(e){
+      toast('No se pudo eliminar');
+    }
+  });
+
+  // ---------- Exportar a Excel ----------
+  $('#btn-exportar').addEventListener('click', async ()=>{
+    if(allReports.length === 0){ toast('No hay reportes para exportar'); return; }
+    const btn = $('#btn-exportar');
+    btn.disabled = true; btn.textContent = 'Generando…';
+    try{
+      const resumenRows = allReports.map(r=>{
+        const d = r.data, res = d.resumen||{}, c = d.camas||{};
+        return {
+          'Fecha': d.fecha||'', 'Turno': d.turno||'', 'Identificador': r.id,
+          'Coordinador': d.coordinador||'', 'Asistente 1': d.asistente1||'', 'Asistente 2': d.asistente2||'',
+          'Partos': res.partos||0, 'QX Mayor': res.qxMayor||0, 'QX Menor': res.qxMenor||0,
+          'UCI': res.uci||0, 'Observación': res.observacion||0, 'En Riesgo': res.enRiesgo||0,
+          'Pendientes': res.pendientes||0, 'Referencias': res.referencias||0,
+          'Camas ARO A': c.aroA||0, 'Camas ARO B': c.aroB||0, 'Camas SCEP': c.scep||0,
+          'Camas Postoperadas': c.postoperadas||0, 'Camas Patología': c.patologia||0,
+          '# Cirugías Mayores': (d.cirugias||[]).length,
+          'Ocurrencia': d.ocurrencia||''
+        };
+      });
+      const cirugiaRows = [];
+      allReports.forEach(r=>{
+        (r.data.cirugias||[]).forEach((s,i)=>{
+          cirugiaRows.push({
+            'Identificador Reporte': r.id, 'Fecha': r.data.fecha||'', 'Turno': r.data.turno||'',
+            '# Cirugía': i+1, 'Hora': s.hora||'', 'Carácter': s.caracter||'',
+            'Dx Principal': s.dx1||'', 'Dx Secundario': s.dx2||'',
+            'Cirujano': s.cirujano||'', 'Ayudante': s.ayudante||'',
+            'Procedimiento': s.procedimiento||'', 'Destino': s.destino||'', 'Complicación': s.complicacion||''
+          });
+        });
+      });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenRows), 'Reportes');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cirugiaRows.length?cirugiaRows:[{'Nota':'Sin cirugías registradas'}]), 'Cirugías');
+      const wbout = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+      const blob = new Blob([wbout], {type:'application/octet-stream'});
+
+      // Descarga estándar del navegador (funciona como archivo local o publicado)
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'reportes_guardia_soar.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(()=>URL.revokeObjectURL(url), 4000);
+      toast('Excel descargado');
+    }catch(e){
+      toast('No se pudo generar el Excel');
+    }finally{
+      btn.disabled = false; btn.textContent = 'Exportar Excel';
+    }
+  });
+
+  // ---------- Init ----------
+  loadAll();
+  renderList();
+
+})();
+</script>
+</body>
+</html>
